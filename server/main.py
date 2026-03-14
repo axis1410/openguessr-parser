@@ -1,14 +1,26 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel
 
-from db import get as db_get, store as db_store
+from config import CORS_ORIGINS
+from db import get as db_get, store as db_store, wait_for_db
 from parser import extract_all
 
-app = FastAPI()
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    wait_for_db()
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
+app.add_middleware(GZipMiddleware, minimum_size=500)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:4173"],
+    allow_origins=CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -23,6 +35,16 @@ class ParseResponse(BaseModel):
     country_code: str
     url: str | None
     embed_url: str | None
+
+
+class HealthResponse(BaseModel):
+    status: str
+    version: str
+
+
+@app.get("/health", response_model=HealthResponse)
+def health() -> HealthResponse:
+    return HealthResponse(status="ok", version="0.1.0")
 
 
 @app.post("/parse", response_model=ParseResponse)

@@ -1,3 +1,4 @@
+import re
 from typing import Any
 
 COUNTRY_NAMES: dict[str, str] = {
@@ -60,6 +61,26 @@ def _find_country_code(obj: Any) -> str | None:
     elif isinstance(obj, dict):
         for v in obj.values():
             r = _find_country_code(v)
+            if r:
+                return r
+    return None
+
+
+def find_image_id(obj: Any) -> str | None:
+    if isinstance(obj, list) and len(obj) >= 2 and obj[0] == 2:
+        s = obj[1]
+        if isinstance(s, str) and re.match(r"^[A-Za-z0-9_-]{20,}$", s):
+            return s
+    if isinstance(obj, str) and obj.startswith("IMAGE_ALLEYCAT|"):
+        return obj.split("|", 1)[1]
+    if isinstance(obj, list):
+        for item in obj:
+            r = find_image_id(item)
+            if r:
+                return r
+    elif isinstance(obj, dict):
+        for v in obj.values():
+            r = find_image_id(v)
             if r:
                 return r
     return None
