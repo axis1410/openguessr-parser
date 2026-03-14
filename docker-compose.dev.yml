@@ -1,0 +1,53 @@
+services:
+  db:
+    image: postgres:16-alpine
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: openguesser
+      POSTGRES_PASSWORD: openguesser
+      POSTGRES_DB: openguesser
+    volumes:
+      - pgdata_dev:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U openguesser"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  server:
+    build: ./server
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql://openguesser:openguesser@db:5432/openguesser
+      HOST: 0.0.0.0
+      PORT: 8000
+      CORS_ORIGINS: "*"
+    volumes:
+      - ./server/main.py:/app/main.py
+      - ./server/parser.py:/app/parser.py
+      - ./server/db.py:/app/db.py
+      - ./server/config.py:/app/config.py
+    command: ["uv", "run", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    image: node:22-alpine
+    working_dir: /app
+    volumes:
+      - ./open-guesser-app:/app
+      - frontend_node_modules:/app/node_modules
+    environment:
+      VITE_API_URL: http://localhost:8000
+    ports:
+      - "5173:5173"
+    command: sh -c "corepack enable && corepack prepare pnpm@latest --activate && pnpm install && pnpm dev --host 0.0.0.0"
+    depends_on:
+      - server
+
+volumes:
+  frontend_node_modules:
+  pgdata_dev:
